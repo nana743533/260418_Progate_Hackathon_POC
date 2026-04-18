@@ -1,0 +1,5 @@
+{
+  "name": "niconico-comment-overlay",
+  "private": true,
+  "workspaces": ["frontend", "infra"]
+}
