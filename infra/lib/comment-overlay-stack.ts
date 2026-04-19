@@ -1,5 +1,9 @@
 import * as cdk from "aws-cdk-lib";
 import * as appsync from "aws-cdk-lib/aws-appsync";
+import * as ec2 from "aws-cdk-lib/aws-ec2";
+import * as ecr from "aws-cdk-lib/aws-ecr";
+import * as ecs from "aws-cdk-lib/aws-ecs";
+import * as ecsPatterns from "aws-cdk-lib/aws-ecs-patterns";
 import * as ivs from "aws-cdk-lib/aws-ivs";
 import { Construct } from "constructs";
 import * as path from "path";
@@ -50,8 +54,40 @@ export class CommentOverlayStack extends cdk.Stack {
       type: "BASIC",
     });
 
-    const streamKey = new ivs.CfnStreamKey(this, "LiveStreamKey", {
-      channelArn: channel.attrArn,
+    const vpc = ec2.Vpc.fromLookup(this, "DefaultVpc", { isDefault: true });
+
+    const cluster = new ecs.Cluster(this, "FrontendCluster", { vpc });
+
+    const repo = ecr.Repository.fromRepositoryName(
+      this,
+      "FrontendRepo",
+      "comment-overlay-frontend"
+    );
+
+    const fargateService =
+      new ecsPatterns.ApplicationLoadBalancedFargateService(
+        this,
+        "FrontendService",
+        {
+          cluster,
+          taskImageOptions: {
+            image: ecs.ContainerImage.fromEcrRepository(repo, "latest"),
+            containerPort: 3000,
+          },
+          publicLoadBalancer: true,
+          assignPublicIp: true,
+          cpu: 256,
+          memoryLimitMiB: 512,
+          desiredCount: 1,
+        }
+      );
+
+    fargateService.targetGroup.configureHealthCheck({
+      path: "/",
+    });
+
+    new cdk.CfnOutput(this, "FrontendUrl", {
+      value: `http://${fargateService.loadBalancer.loadBalancerDnsName}`,
     });
 
     new cdk.CfnOutput(this, "GraphQLEndpoint", {
@@ -61,13 +97,14 @@ export class CommentOverlayStack extends cdk.Stack {
       value: api.apiKey!,
     });
     new cdk.CfnOutput(this, "IvsIngestEndpoint", {
-      value: cdk.Fn.join("", ["rtmps://", channel.attrIngestEndpoint, ":443/app/"]),
+      value: cdk.Fn.join("", [
+        "rtmps://",
+        channel.attrIngestEndpoint,
+        ":443/app/",
+      ]),
     });
     new cdk.CfnOutput(this, "IvsPlaybackUrl", {
       value: channel.attrPlaybackUrl,
-    });
-    new cdk.CfnOutput(this, "IvsStreamKeyValue", {
-      value: streamKey.attrValue,
     });
   }
 }
