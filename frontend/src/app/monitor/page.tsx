@@ -21,6 +21,7 @@ interface FloatingComment extends Comment {
 const IVS_PLAYBACK_URL = process.env.NEXT_PUBLIC_IVS_PLAYBACK_URL;
 
 export default function MonitorPage() {
+  const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const commentsRef = useRef<FloatingComment[]>([]);
   const animationRef = useRef<number>(0);
@@ -60,6 +61,42 @@ export default function MonitorPage() {
 
     return () => sub.unsubscribe();
   }, [addComment]);
+
+  useEffect(() => {
+    if (!IVS_PLAYBACK_URL || !videoRef.current) return;
+
+    let player: { delete: () => void } | null = null;
+
+    async function initPlayer() {
+      const { create, isPlayerSupported, PlayerEventType } = await import("amazon-ivs-player");
+
+      if (!isPlayerSupported) {
+        console.error("IVS Player is not supported in this browser");
+        return;
+      }
+
+      const ivsPlayer = create({
+        wasmWorker: new URL("amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.js", import.meta.url).toString(),
+        wasmBinary: new URL("amazon-ivs-player/dist/assets/amazon-ivs-wasmworker.min.wasm", import.meta.url).toString(),
+      });
+
+      ivsPlayer.attachHTMLVideoElement(videoRef.current!);
+      ivsPlayer.load(IVS_PLAYBACK_URL!);
+      ivsPlayer.play();
+
+      ivsPlayer.addEventListener(PlayerEventType.ERROR, (err: unknown) => {
+        console.error("IVS Player error:", err);
+      });
+
+      player = ivsPlayer;
+    }
+
+    initPlayer();
+
+    return () => {
+      player?.delete();
+    };
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -104,16 +141,13 @@ export default function MonitorPage() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-black">
-      {IVS_PLAYBACK_URL && (
-        <video
-          autoPlay
-          muted
-          playsInline
-          className="absolute inset-0 h-full w-full object-cover"
-        >
-          <source src={IVS_PLAYBACK_URL} type="application/x-mpegURL" />
-        </video>
-      )}
+      <video
+        ref={videoRef}
+        autoPlay
+        muted
+        playsInline
+        className="absolute inset-0 h-full w-full object-cover"
+      />
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
     </div>
   );

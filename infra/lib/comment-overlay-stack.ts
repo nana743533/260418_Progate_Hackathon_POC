@@ -50,6 +50,10 @@ export class CommentOverlayStack extends cdk.Stack {
       type: "BASIC",
     });
 
+    const streamKey = new ivs.CfnStreamKey(this, "LiveStreamKey", {
+      channelArn: channel.attrArn,
+    });
+
     new cdk.CfnOutput(this, "GraphQLEndpoint", {
       value: api.graphqlUrl,
     });
@@ -57,13 +61,13 @@ export class CommentOverlayStack extends cdk.Stack {
       value: api.apiKey!,
     });
     new cdk.CfnOutput(this, "IvsIngestEndpoint", {
-      value: channel.attrIngestEndpoint,
+      value: cdk.Fn.join("", ["rtmps://", channel.attrIngestEndpoint, ":443/app/"]),
     });
     new cdk.CfnOutput(this, "IvsPlaybackUrl", {
       value: channel.attrPlaybackUrl,
     });
-    new cdk.CfnOutput(this, "IvsStreamKeyArn", {
-      value: channel.attrArn,
+    new cdk.CfnOutput(this, "IvsStreamKeyValue", {
+      value: streamKey.attrValue,
     });
   }
 }
